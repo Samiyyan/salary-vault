@@ -1,6 +1,6 @@
 /* SalaryVault Service Worker — no local icon files required */
 
-const VERSION = "v1.0.0";
+const VERSION = "v1.2.0";
 const SHELL_CACHE = `salaryvault-shell-${VERSION}`;
 const RUNTIME_CACHE = `salaryvault-runtime-${VERSION}`;
 
