@@ -1,20 +1,13 @@
-/* SalaryVault Service Worker — no local icon files required */
+/* SalaryVault Service Worker — cross-origin safe */
 
-const VERSION = "v1.2.0";
+const VERSION = "v1.0.1";
 const SHELL_CACHE = `salaryvault-shell-${VERSION}`;
 const RUNTIME_CACHE = `salaryvault-runtime-${VERSION}`;
 
-/* Only files we know exist. No icons/ folder. */
 const SHELL_ASSETS = [
   "./",
   "./index.html",
   "./manifest.json"
-];
-
-const CDN_ASSETS = [
-  "https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js",
-  "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css",
-  "https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap"
 ];
 
 self.addEventListener("install", (event) => {
@@ -25,13 +18,6 @@ self.addEventListener("install", (event) => {
         shell.add(new Request(url, { cache: "reload" })).catch(() => {})
       )
     );
-
-    const runtime = await caches.open(RUNTIME_CACHE);
-    await Promise.all(
-      CDN_ASSETS.map((url) =>
-        runtime.add(new Request(url, { mode: "cors", cache: "reload" })).catch(() => {})
-      )
-    );
   })());
 });
 
@@ -39,9 +25,8 @@ self.addEventListener("activate", (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
     await Promise.all(
-      keys
-        .filter((k) => k !== SHELL_CACHE && k !== RUNTIME_CACHE)
-        .map((k) => caches.delete(k))
+      keys.filter((k) => k !== SHELL_CACHE && k !== RUNTIME_CACHE)
+          .map((k) => caches.delete(k))
     );
     if (self.registration.navigationPreload) {
       try { await self.registration.navigationPreload.enable(); } catch (_) {}
@@ -55,8 +40,13 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET") return;
 
   const url = new URL(req.url);
-  const sameOrigin = url.origin === self.location.origin;
 
+  /* KEY FIX: let the browser handle cross-origin (CDN, fonts, icons) */
+  if (url.origin !== self.location.origin) {
+    return;
+  }
+
+  /* Navigations: network-first, fall back to cached shell */
   if (req.mode === "navigate") {
     event.respondWith((async () => {
       try {
@@ -67,40 +57,21 @@ self.addEventListener("fetch", (event) => {
         return fresh;
       } catch (_) {
         const cache = await caches.open(SHELL_CACHE);
-        return (
-          (await cache.match(req)) ||
-          (await cache.match("./index.html")) ||
-          (await cache.match("./")) ||
-          Response.error()
-        );
+        return (await cache.match("./index.html")) ||
+               (await cache.match("./")) ||
+               Response.error();
       }
     })());
     return;
   }
 
-  if (sameOrigin) {
-    event.respondWith((async () => {
-      const cache = await caches.open(SHELL_CACHE);
-      const cached = await cache.match(req);
-      const network = fetch(req)
-        .then((res) => {
-          if (res && res.ok) cache.put(req, res.clone()).catch(() => {});
-          return res;
-        })
-        .catch(() => null);
-      return cached || (await network) || Response.error();
-    })());
-    return;
-  }
-
+  /* Same-origin assets: cache-first with background refresh */
   event.respondWith((async () => {
-    const cache = await caches.open(RUNTIME_CACHE);
+    const cache = await caches.open(SHELL_CACHE);
     const cached = await cache.match(req);
-    const network = fetch(req, { mode: "cors" })
+    const network = fetch(req)
       .then((res) => {
-        if (res && (res.ok || res.type === "opaque")) {
-          cache.put(req, res.clone()).catch(() => {});
-        }
+        if (res && res.ok) cache.put(req, res.clone()).catch(() => {});
         return res;
       })
       .catch(() => null);
