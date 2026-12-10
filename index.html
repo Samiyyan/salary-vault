@@ -6,6 +6,7 @@
 <title>SalaryVault — Smart Finance Tracker</title>
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#0a101c">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="SalaryVault">
@@ -371,16 +372,31 @@ if("serviceWorker"in navigator){
   setInterval(chk,30*60*1000);
  }).catch(()=>{});
 }
-/* PWA install popup */
+
+/* ============================================================
+   PWA INSTALL POPUP
+   - Captures beforeinstallprompt (fires once, only if installable)
+   - Shows custom popup on the user's FIRST tap/click anywhere
+     (Chrome requires a user gesture before prompt() is callable)
+   - If the event has already fired when the tap happens, the
+     Install button opens the real native dialog instantly
+   - On iOS / unsupported browsers, shows manual instructions
+   ============================================================ */
 let deferredInstallPrompt = null;
+let installPopupShown = false;
 
 const installIsStandalone = () =>
   window.matchMedia("(display-mode: standalone)").matches ||
   window.navigator.standalone === true;
 
-window.addEventListener("beforeinstallprompt", event => {
+window.addEventListener("beforeinstallprompt", (event) => {
   event.preventDefault();
   deferredInstallPrompt = event;
+  // If the user already tapped and dismissed our popup earlier, we can
+  // now safely show it again since the native prompt is ready.
+  if (installPopupShown === false && !installIsStandalone()) {
+    // Don't auto-open on this event — wait for the user's next tap.
+  }
 });
 
 window.addEventListener("appinstalled", () => {
@@ -388,12 +404,12 @@ window.addEventListener("appinstalled", () => {
   document.getElementById("installPopup")?.remove();
 });
 
-function showInstallPopup() {
-  if (installIsStandalone() || document.getElementById("installPopup")) return;
+function isAppleMobile() {
+  return /iphone|ipad|ipod/i.test(navigator.userAgent) && !window.MSStream;
+}
 
-  const isAppleMobile =
-    /iphone|ipad|ipod/i.test(navigator.userAgent) &&
-    !window.MSStream;
+function buildInstallPopup() {
+  if (installIsStandalone() || document.getElementById("installPopup")) return;
 
   const overlay = document.createElement("div");
   overlay.className = "install-overlay";
@@ -413,59 +429,91 @@ function showInstallPopup() {
       <button class="install-secondary" type="button">Maybe later</button>
     </section>
   `;
-
   document.body.appendChild(overlay);
 
   const message = overlay.querySelector("#installMessage");
   const installButton = overlay.querySelector(".install-action");
-  const closePopup = () => overlay.remove();
+  const closePopup = () => {
+    overlay.remove();
+    installPopupShown = true;
+  };
 
   overlay.querySelector(".install-close").addEventListener("click", closePopup);
   overlay.querySelector(".install-secondary").addEventListener("click", closePopup);
 
-  overlay.addEventListener("click", event => {
+  overlay.addEventListener("click", (event) => {
     if (event.target === overlay) closePopup();
   });
 
   installButton.addEventListener("click", async () => {
+    // If we have a captured event, trigger the native prompt NOW.
     if (deferredInstallPrompt) {
+      const evt = deferredInstallPrompt;
+      deferredInstallPrompt = null;
       try {
-        deferredInstallPrompt.prompt();
-        const result = await deferredInstallPrompt.userChoice;
-        deferredInstallPrompt = null;
+        evt.prompt();
+        const result = await evt.userChoice;
         if (result?.outcome === "accepted") {
           closePopup();
         } else {
+          // User dismissed the native dialog — keep popup open so they
+          // can try again or close it.
           installButton.textContent = "Install app";
         }
       } catch (_) {
-        deferredInstallPrompt = null;
+        installButton.textContent = "Install app";
       }
       return;
     }
 
-    if (isAppleMobile) {
-      message.textContent =
-        "To install SalaryVault, tap the Share button in your browser, then choose “Add to Home Screen”.";
-      installButton.textContent = "Got it";
-      installButton.onclick = closePopup;
-      return;
+    // No native prompt available — show manual instructions.
+    if (isAppleMobile()) {
+      message.innerHTML =
+        "To install SalaryVault, tap the <b>Share</b> button in Safari, then choose <b>Add to Home Screen</b>.";
+    } else {
+      message.innerHTML =
+        "Open your browser menu (⋮) and choose <b>Install app</b> or <b>Add to Home Screen</b>.";
     }
-
-    message.textContent =
-      "If your browser supports installation, open its menu and choose “Install app” or “Add to Home Screen”.";
     installButton.textContent = "Got it";
     installButton.onclick = closePopup;
   });
+
+  installPopupShown = true;
 }
 
-/* Delay slightly so the browser has time to fire beforeinstallprompt first */
-setTimeout(() => {
-  if (!deferredInstallPrompt) showInstallPopup();
-}, 1200);
+/* Show the popup on the user's first real interaction.
+   This guarantees Chrome allows prompt() to be called from the
+   Install button's click handler (which is itself a user gesture). */
+function armFirstTapTrigger() {
+  const trigger = () => {
+    document.removeEventListener("click", trigger, true);
+    document.removeEventListener("touchstart", trigger, true);
+    document.removeEventListener("keydown", trigger, true);
+    // Small delay so this tap doesn't immediately "fall through"
+    // into the popup's own buttons.
+    setTimeout(buildInstallPopup, 60);
+  };
+  document.addEventListener("click", trigger, true);
+  document.addEventListener("touchstart", trigger, true);
+  document.addEventListener("keydown", trigger, true);
+
+  // Safety net: if the user just sits on the page and never taps,
+  // still show the popup after 15s (prompt() will fall back to
+  // instructions in that case, but at least the dialog is visible).
+  setTimeout(() => {
+    document.removeEventListener("click", trigger, true);
+    document.removeEventListener("touchstart", trigger, true);
+    document.removeEventListener("keydown", trigger, true);
+    buildInstallPopup();
+  }, 15000);
+}
 
 load();
 render();
+
+if (!installIsStandalone()) {
+  armFirstTapTrigger();
+}
 </script>
 </body>
 </html>
