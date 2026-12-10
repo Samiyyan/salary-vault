@@ -1,0 +1,9 @@
+{
+  "name": "Salary Vault",
+  "short_name": "SalaryVault",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "description": "A secure salary tracking application."
+}
