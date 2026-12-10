@@ -9,6 +9,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="SalaryVault">
+<link rel="apple-touch-icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIj48cmVjdCB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiIgcng9IjEyMCIgZmlsbD0iIzIyYzU1ZSIvPjxwYXRoIGQ9Ik0xNjAgMTQwaDE5MnY0OEgxNjB6bTAgOTZoMTkydjQ4SDE2MHptMCA5NmgxMjh2NDhIMTYweiIgZmlsbD0iIzA0MjEwZiIvPjwvc3ZnPg==">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
@@ -370,8 +371,7 @@ if("serviceWorker"in navigator){
   setInterval(chk,30*60*1000);
  }).catch(()=>{});
 }
- /* Show an install prompt as soon as the page opens.
-   The browser's native install prompt can only be opened after a user click. */
+/* PWA install popup */
 let deferredInstallPrompt = null;
 
 const installIsStandalone = () =>
@@ -429,14 +429,17 @@ function showInstallPopup() {
 
   installButton.addEventListener("click", async () => {
     if (deferredInstallPrompt) {
-      deferredInstallPrompt.prompt();
-      const result = await deferredInstallPrompt.userChoice;
-      deferredInstallPrompt = null;
-
-      if (result?.outcome === "accepted") {
-        closePopup();
-      } else {
-        installButton.textContent = "Install app";
+      try {
+        deferredInstallPrompt.prompt();
+        const result = await deferredInstallPrompt.userChoice;
+        deferredInstallPrompt = null;
+        if (result?.outcome === "accepted") {
+          closePopup();
+        } else {
+          installButton.textContent = "Install app";
+        }
+      } catch (_) {
+        deferredInstallPrompt = null;
       }
       return;
     }
@@ -456,9 +459,13 @@ function showInstallPopup() {
   });
 }
 
-/* This script is at the end of the document, so the page body is ready. */
-showInstallPopup();
-load();render();
+/* Delay slightly so the browser has time to fire beforeinstallprompt first */
+setTimeout(() => {
+  if (!deferredInstallPrompt) showInstallPopup();
+}, 1200);
+
+load();
+render();
 </script>
 </body>
 </html>
