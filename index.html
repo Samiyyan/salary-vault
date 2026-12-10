@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
 <style>
+ 
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 :root{--bg:#0a101c;--card:#121b2e;--card2:#18243d;--line:#223052;--tx:#eef2f9;--mut:#8b9ab8;--ac:#22c55e;--ac2:#14b8a6;--rd:#f43f5e;--am:#f59e0b}
 html,body{background:var(--bg);color:var(--tx);font-family:'Manrope',-apple-system,'Segoe UI',system-ui,sans-serif;overflow-x:hidden}
@@ -88,6 +89,92 @@ nav div{max-width:640px;margin:0 auto;display:flex;align-items:center;justify-co
 .upd button{border:0;border-radius:12px;padding:10px 14px;font-weight:800;font-size:.8rem;cursor:pointer;background:var(--ac);color:#04210f}
 .upd button.x{background:none;color:var(--mut);padding:10px 6px}
 .rem button{margin-left:auto;border:0;background:#fff;color:#064e3b;border-radius:12px;padding:8px 12px;font-weight:800;cursor:pointer;font-size:.75rem}
+/* PWA install popup */
+.install-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: #000b;
+  backdrop-filter: blur(8px);
+}
+
+.install-dialog {
+  position: relative;
+  width: min(100%, 420px);
+  padding: 28px 22px 22px;
+  border: 1px solid var(--line);
+  border-radius: 26px;
+  background: var(--card);
+  box-shadow: 0 24px 80px #0009;
+  text-align: center;
+  animation: install-pop .22s ease-out;
+}
+
+@keyframes install-pop {
+  from { opacity: 0; transform: translateY(12px) scale(.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.install-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--card2);
+  color: var(--mut);
+  cursor: pointer;
+}
+
+.install-icon {
+  width: 68px;
+  height: 68px;
+  margin: 4px auto 16px;
+  display: grid;
+  place-items: center;
+  border-radius: 22px;
+  background: linear-gradient(135deg, var(--ac), var(--ac2));
+  color: #04210f;
+  font-size: 1.7rem;
+}
+
+.install-dialog h2 {
+  margin-bottom: 8px;
+  font-size: 1.3rem;
+}
+
+.install-dialog p {
+  margin-bottom: 18px;
+  color: var(--mut);
+  font-size: .88rem;
+  line-height: 1.6;
+}
+
+.install-dialog .btn {
+  margin-top: 8px;
+}
+
+.install-dialog .install-secondary {
+  width: 100%;
+  margin-top: 10px;
+  padding: 11px;
+  border: 0;
+  background: transparent;
+  color: var(--mut);
+  font: inherit;
+  font-size: .85rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .install-dialog { animation: none; }
+}
 </style>
 </head>
 <body>
@@ -283,6 +370,94 @@ if("serviceWorker"in navigator){
   setInterval(chk,30*60*1000);
  }).catch(()=>{});
 }
+ /* Show an install prompt as soon as the page opens.
+   The browser's native install prompt can only be opened after a user click. */
+let deferredInstallPrompt = null;
+
+const installIsStandalone = () =>
+  window.matchMedia("(display-mode: standalone)").matches ||
+  window.navigator.standalone === true;
+
+window.addEventListener("beforeinstallprompt", event => {
+  event.preventDefault();
+  deferredInstallPrompt = event;
+});
+
+window.addEventListener("appinstalled", () => {
+  deferredInstallPrompt = null;
+  document.getElementById("installPopup")?.remove();
+});
+
+function showInstallPopup() {
+  if (installIsStandalone() || document.getElementById("installPopup")) return;
+
+  const isAppleMobile =
+    /iphone|ipad|ipod/i.test(navigator.userAgent) &&
+    !window.MSStream;
+
+  const overlay = document.createElement("div");
+  overlay.className = "install-overlay";
+  overlay.id = "installPopup";
+  overlay.innerHTML = `
+    <section class="install-dialog" role="dialog" aria-modal="true"
+      aria-labelledby="installTitle" aria-describedby="installMessage">
+      <button class="install-close" type="button" aria-label="Close install popup">
+        ${ic("xmark")}
+      </button>
+      <div class="install-icon">${ic("vault")}</div>
+      <h2 id="installTitle">Take SalaryVault with you</h2>
+      <p id="installMessage">
+        Add SalaryVault to your home screen for quick, app-like access to your finances.
+      </p>
+      <button class="btn install-action" type="button">Install app</button>
+      <button class="install-secondary" type="button">Maybe later</button>
+    </section>
+  `;
+
+  document.body.appendChild(overlay);
+
+  const message = overlay.querySelector("#installMessage");
+  const installButton = overlay.querySelector(".install-action");
+  const closePopup = () => overlay.remove();
+
+  overlay.querySelector(".install-close").addEventListener("click", closePopup);
+  overlay.querySelector(".install-secondary").addEventListener("click", closePopup);
+
+  overlay.addEventListener("click", event => {
+    if (event.target === overlay) closePopup();
+  });
+
+  installButton.addEventListener("click", async () => {
+    if (deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      const result = await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+
+      if (result?.outcome === "accepted") {
+        closePopup();
+      } else {
+        installButton.textContent = "Install app";
+      }
+      return;
+    }
+
+    if (isAppleMobile) {
+      message.textContent =
+        "To install SalaryVault, tap the Share button in your browser, then choose “Add to Home Screen”.";
+      installButton.textContent = "Got it";
+      installButton.onclick = closePopup;
+      return;
+    }
+
+    message.textContent =
+      "If your browser supports installation, open its menu and choose “Install app” or “Add to Home Screen”.";
+    installButton.textContent = "Got it";
+    installButton.onclick = closePopup;
+  });
+}
+
+/* This script is at the end of the document, so the page body is ready. */
+showInstallPopup();
 load();render();
 </script>
 </body>
